@@ -152,6 +152,23 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   tbody tr.prio:hover{background:rgba(232,199,106,.14)}
   .star{color:var(--gold)}
 
+  /* ---------- output-format radios ---------- */
+  .fmt-group{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .fmt-group .fmt-title{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-right:4px}
+  .fmt-opt{position:relative;cursor:pointer}
+  .fmt-opt input{position:absolute;opacity:0;pointer-events:none}
+  .fmt-opt span{display:inline-flex;align-items:center;gap:9px;font-family:var(--mono);font-size:12.5px;color:var(--muted);background:var(--surface-3);border:1px solid var(--line);border-radius:999px;padding:8px 16px;transition:.2s}
+  .fmt-opt span::before{content:"";width:13px;height:13px;border-radius:50%;border:1.5px solid var(--muted);box-sizing:border-box;transition:.2s}
+  .fmt-opt:hover span{border-color:var(--gold-line)}
+  .fmt-opt input:checked + span{color:var(--text);border-color:var(--gold-line);background:var(--gold-soft)}
+  .fmt-opt input:checked + span::before{border-color:var(--gold);background:radial-gradient(circle,var(--gold) 0 42%,transparent 48%)}
+  .fmt-opt input:focus-visible + span{outline:2px solid var(--gold-line);outline-offset:2px}
+
+  .prog-group{margin:4px 0 16px}
+  .fmt-opt small{font-size:10.5px;opacity:.7;letter-spacing:.02em}
+  .prog-note{display:none;width:100%;font-family:var(--mono);font-size:11.5px;line-height:1.5;color:var(--gold);background:var(--gold-soft);border:1px solid var(--gold-line);border-radius:10px;padding:9px 13px;margin-top:2px}
+  .prog-note.show{display:block}
+
   /* ---------- tabs / input ---------- */
   .tabs{display:inline-flex;gap:4px;background:var(--surface-3);border:1px solid var(--line);border-radius:11px;padding:4px;margin-bottom:16px}
   .tab{font-family:var(--mono);font-size:12.5px;letter-spacing:.02em;color:var(--muted);background:transparent;border:none;padding:8px 16px;border-radius:8px;cursor:pointer;transition:.2s}
@@ -263,11 +280,19 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     <p class="sub">Drop a <b>Zoom registration report</b> and instantly get a WATI-ready CSV with <b>pre-filled Google Form links</b> for every registrant — name, email and phone baked into each URL.</p>
   </header>
 
+  <!-- PROGRAM -->
+  <div class="fmt-group prog-group reveal" role="radiogroup" aria-label="Program" style="animation-delay:.05s">
+    <span class="fmt-title">Program</span>
+    <label class="fmt-opt"><input type="radio" name="program" value="bsai" checked><span>BSAI <small>Build Side Income using AI</small></span></label>
+    <label class="fmt-opt"><input type="radio" name="program" value="aiia"><span>AIIA <small>AI Income Accelerator</small></span></label>
+    <div class="prog-note" id="progNote"></div>
+  </div>
+
   <!-- CONFIG -->
   <details class="config reveal" style="animation-delay:.08s">
     <summary>
       <span class="cfg-icon">⚙</span>
-      Form settings <span style="color:var(--muted)">— pre-filled for your AI Tools Workshop form</span>
+      Form settings <span style="color:var(--muted)" id="cfgSubtitle">— pre-filled for the BSAI form</span>
       <span class="chev">›</span>
     </summary>
     <div class="cfg-body">
@@ -275,6 +300,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         <div class="field full">
           <label class="lbl">Google Form prefill base URL <span class="tag">(…viewform?usp=pp_url)</span></label>
           <input class="in" id="cfgBase" value="https://docs.google.com/forms/d/e/1FAIpQLSfMNA-r1HyfAf7j039kRptjApG0QxAPwoNXUEOoVmRPh2a2jw/viewform?usp=pp_url">
+        </div>
+        <div class="field full">
+          <label class="lbl">Auto-fill entry IDs from a pre-filled link <span class="tag">in the Google Form choose ⋮ → “Get pre-filled link”, type NAME / EMAIL / PHONE in those 3 fields, then paste the link here</span></label>
+          <input class="in" id="prefillPaste" placeholder="https://docs.google.com/forms/d/e/…/viewform?usp=pp_url&amp;entry.123=NAME&amp;entry.456=EMAIL&amp;entry.789=PHONE" autocomplete="off">
         </div>
         <div class="field">
           <label class="lbl">Name field <span class="tag">entry id</span></label>
@@ -372,7 +401,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     <div class="how">
       <div class="step"><div class="n">1</div><div class="st">Upload the report(s)</div><div class="sd">Use the file(s) Zoom gives you under Registration → Export. You can select or drop multiple CSVs at once — they're merged into one list. We auto-detect the attendee table in each.</div></div>
       <div class="step"><div class="n">2</div><div class="st">Map · clean · dedupe</div><div class="sd">First + last name, email and 10-digit phone are folded into each link, then duplicate contacts are removed across all uploaded files combined.</div></div>
-      <div class="step"><div class="n">3</div><div class="st">Download (auto-split)</div><div class="sd">Get a WATI-ready CSV. If it tops 2 MB it's split into numbered parts, each downloaded separately.</div></div>
+      <div class="step"><div class="n">3</div><div class="st">Download (auto-split)</div><div class="sd">Pick WATI Output or LMS Output, then download the CSV. If it tops 2 MB it's split into numbered parts, each downloaded separately.</div></div>
     </div>
   </div>
 
@@ -384,14 +413,20 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
     <div class="toolbar" style="margin-bottom:10px">
       <div class="field" style="flex:1;min-width:240px;max-width:420px">
-        <label class="lbl" for="sessionName">Session name <span class="tag">goes in the “Session” column of the downloaded CSV · leave blank to fill in manually</span></label>
+        <label class="lbl" for="sessionName">Session name <span class="tag">goes in the “session” column (WATI) / “video” column (LMS) of the downloaded CSV · leave blank to fill in manually</span></label>
         <input class="in" id="sessionName" placeholder="e.g. Masterclass – 12 Oct 7 PM" autocomplete="off">
       </div>
     </div>
 
+    <div class="fmt-group" role="radiogroup" aria-label="Output format">
+      <span class="fmt-title">Output</span>
+      <label class="fmt-opt"><input type="radio" name="outFmt" value="wati" checked><span>WATI Output</span></label>
+      <label class="fmt-opt"><input type="radio" name="outFmt" value="lms"><span>LMS Output</span></label>
+    </div>
+
     <div class="toolbar">
       <div class="search"><span class="si">⌕</span><input id="filter" placeholder="Filter by name, email or phone…"></div>
-      <button class="btn btn-primary" id="dlWati">⬇ Download WATI CSV</button>
+      <button class="btn btn-primary" id="dlMain">⬇ Download WATI CSV</button>
       <button class="btn btn-teal" id="dlLinks">⬇ Links only</button>
       <button class="btn btn-ghost" id="copyAll">⧉ Copy all links</button>
     </div>
@@ -468,14 +503,26 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   // priority row first, then everything from the report.
   // If dedupe is on, a report row for the same contact is dropped so they aren't listed twice.
+  // links are rebuilt from the CURRENT form settings (so switching BSAI/AIIA or editing entry IDs
+  // updates every link, table row and download). Cached until the settings or the data change.
+  let _linkCache = { recs:null, sig:'', out:null };
+  function relinked(){
+    const c = cfg(), sig = [c.base, c.name, c.email, c.phone, c.enc].join('\u0001');
+    if(_linkCache.recs === RECORDS && _linkCache.sig === sig) return _linkCache.out;
+    const out = RECORDS.map(r => ({ name:r.name, email:r.email, phone:r.phone, link: buildLink(c, r.name, r.email, r.phone) }));
+    _linkCache = { recs:RECORDS, sig, out };
+    return out;
+  }
+
   function allRecords(){
+    const base = relinked();
     const pr = priorityRecord();
-    if(!pr) return RECORDS;
+    if(!pr) return base;
     const c = cfg();
-    let rest = RECORDS;
+    let rest = base;
     if(c.dedupe){
       const k = dedupeKeyOf(pr, c.dedupeKey);
-      if(k && k !== '|') rest = RECORDS.filter(r => dedupeKeyOf(r, c.dedupeKey) !== k);
+      if(k && k !== '|') rest = base.filter(r => dedupeKeyOf(r, c.dedupeKey) !== k);
     }
     return [pr].concat(rest);
   }
@@ -775,8 +822,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     return s || 'prefill_links';
   }
 
-  function downloadCsv(text, filename){
-    const blob = new Blob(['\ufeff'+text], {type:'text/csv;charset=utf-8;'});
+  function downloadCsv(text, filename, bom){
+    const blob = new Blob([(bom===false?'':'\ufeff')+text], {type:'text/csv;charset=utf-8;'});
     triggerDownload(blob, filename);
   }
   function triggerDownload(blob, filename){
@@ -794,16 +841,17 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const byteLen = s => _enc.encode(s).length;
 
   // pack header + data lines into chunks each <= MAX_PART_BYTES (BOM + header counted per file)
-  function buildParts(header, lines){
+  function buildParts(header, lines, bomBytes){
+    if(bomBytes==null) bomBytes = BOM_BYTES;
     const parts = [];
     let cur = [header];
-    let curBytes = BOM_BYTES + byteLen(header);
+    let curBytes = bomBytes + byteLen(header);
     for(const line of lines){
       const add = byteLen(line) + 2; // preceding \r\n
       if(cur.length > 1 && curBytes + add > MAX_PART_BYTES){
         parts.push(cur.join('\r\n'));
         cur = [header];
-        curBytes = BOM_BYTES + byteLen(header);
+        curBytes = bomBytes + byteLen(header);
       }
       cur.push(line);
       curBytes += add;
@@ -813,14 +861,16 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   // single CSV if it fits, otherwise a zip of numbered parts (with sequential-download fallback)
-  function downloadSmart(header, lines, baseName, label){
-    const parts = buildParts(header, lines);
+  function downloadSmart(header, lines, baseName, label, opts){
+    opts = opts || {};
+    const bom = opts.bom !== false, tail = opts.trailingNewline ? '\r\n' : '';
+    const parts = buildParts(header, lines, bom ? BOM_BYTES : 0);
     if(parts.length <= 1){
-      downloadCsv(parts[0], baseName + '.csv');
+      downloadCsv(parts[0] + tail, baseName + '.csv', bom);
       showToast(label + ' downloaded (' + lines.length.toLocaleString() + ' rows)');
       return;
     }
-    const files = parts.map((content,i)=>({ name: baseName + '_part' + (i+1) + '.csv', content: '\ufeff'+content }));
+    const files = parts.map((content,i)=>({ name: baseName + '_part' + (i+1) + '.csv', content: (bom?'\ufeff':'')+content+tail }));
     seqDownload(files, label, parts.length);
   }
   // fallback: download each part one after another
@@ -834,14 +884,32 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     showToast(label + ' split into ' + n + ' files');
   }
 
-  $('#dlWati').addEventListener('click',()=>{
+  // ---- output format: WATI / LMS ----
+  const outFmt = () => (document.querySelector('input[name="outFmt"]:checked')||{}).value || 'wati';
+  const dlMain = $('#dlMain');
+  function syncDlLabel(){ dlMain.textContent = outFmt()==='lms' ? '⬇ Download LMS CSV' : '⬇ Download WATI CSV'; }
+  document.querySelectorAll('input[name="outFmt"]').forEach(el => el.addEventListener('change', syncDlLabel));
+  syncDlLabel();
+
+  dlMain.addEventListener('click',()=>{
     const c = cfg();
-    const head = 'Name,CountryCode,Phone,AllowBroadcast,AllowSMS,formlink,session';
     const sess = $('#sessionName').value.trim();
-    const lines = allRecords().map(r =>
-      [ csvField(''), csvField(c.cc), csvField(r.phone), csvField('TRUE'), csvField('TRUE'), csvField(r.link), csvField(sess) ].join(',')
-    );
-    downloadSmart(head, lines, 'WATI_'+fileStub(), 'WATI CSV');
+    const recs = allRecords();
+    if(outFmt()==='lms'){
+      // LMS layout: name, country_code, number_without_country_code, phone_number, video, formlink
+      const head = 'name,country_code,number_without_country_code,phone_number,video,formlink';
+      const lines = recs.map(r =>
+        [ csvField(''), csvField(c.cc), csvField(r.phone), csvField(r.phone), csvField(sess), csvField(r.link) ].join(',')
+      );
+      downloadSmart(head, lines, 'LMS_'+fileStub(), 'LMS CSV', { bom:false, trailingNewline:true });
+    } else {
+      // WATI layout: Name, CountryCode, Phone, AllowBroadcast, AllowSMS, formlink, session
+      const head = 'Name,CountryCode,Phone,AllowBroadcast,AllowSMS,formlink,session';
+      const lines = recs.map(r =>
+        [ csvField(''), csvField(c.cc), csvField(r.phone), csvField('TRUE'), csvField('TRUE'), csvField(r.link), csvField(sess) ].join(',')
+      );
+      downloadSmart(head, lines, 'WATI_'+fileStub(), 'WATI CSV');
+    }
   });
 
   $('#dlLinks').addEventListener('click',()=>{
@@ -857,6 +925,73 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     copyText(allRecords().map(r=>r.link).join('\n'));
     showToast('All '+allRecords().length.toLocaleString()+' links copied');
   });
+
+  // ---------- program presets (BSAI / AIIA) ----------
+  const PROGRAMS = {
+    bsai: {
+      label: 'BSAI',
+      base: 'https://docs.google.com/forms/d/e/1FAIpQLSfMNA-r1HyfAf7j039kRptjApG0QxAPwoNXUEOoVmRPh2a2jw/viewform?usp=pp_url',
+      session: 'Build Side Income using AI - Inner Circle Program',
+      entries: { name:'entry.1392621039', email:'entry.942143804', phone:'entry.1628146158' }
+    },
+    aiia: {
+      label: 'AIIA',
+      base: 'https://docs.google.com/forms/d/e/1FAIpQLSc-n6eDweRGTyVDQyBZq5R72IpPwvZZPcxF5cdzci2N784RzQ/viewform?usp=pp_url',
+      session: 'AI Income Accelerator - Inner Circle Program',
+      entries: { name:'', email:'', phone:'' }          // set once in Form settings; remembered on this device
+    }
+  };
+  const progKey = () => (document.querySelector('input[name="program"]:checked')||{}).value || 'bsai';
+  const store = {
+    get(k){ try{ return JSON.parse(localStorage.getItem('prefillForge.entries.'+k)||'null'); }catch(e){ return null; } },
+    set(k,v){ try{ localStorage.setItem('prefillForge.entries.'+k, JSON.stringify(v)); }catch(e){} }
+  };
+  const progFields = { name:$('#cfgName'), email:$('#cfgEmail'), phone:$('#cfgPhone') };
+  function fire(el){ el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); }
+  function updateProgNote(){
+    const note = $('#progNote'), k = progKey();
+    const missing = !progFields.name.value.trim() || !progFields.email.value.trim() || !progFields.phone.value.trim();
+    if(missing){
+      note.textContent = PROGRAMS[k].label + ' form entry IDs are not set yet — links will open the form but won’t pre-fill name / email / phone. Open “Form settings” and paste a pre-filled link (or type the IDs) once; it’s remembered on this device.';
+      note.classList.add('show');
+    } else note.classList.remove('show');
+  }
+  function applyProgram(k){
+    const p = PROGRAMS[k], saved = store.get(k) || p.entries;
+    $('#cfgBase').value = p.base;
+    progFields.name.value  = saved.name  || '';
+    progFields.email.value = saved.email || '';
+    progFields.phone.value = saved.phone || '';
+    $('#sessionName').value = p.session;
+    $('#cfgSubtitle').textContent = '— pre-filled for the ' + p.label + ' form';
+    [$('#cfgBase'), progFields.name, progFields.email, progFields.phone].forEach(fire);
+    updateProgNote();
+  }
+  document.querySelectorAll('input[name="program"]').forEach(el => el.addEventListener('change', ()=>applyProgram(progKey())));
+  // remember entry IDs per program whenever they are edited
+  Object.values(progFields).forEach(el => el.addEventListener('input', ()=>{
+    store.set(progKey(), { name:progFields.name.value.trim(), email:progFields.email.value.trim(), phone:progFields.phone.value.trim() });
+    updateProgNote();
+  }));
+  // paste a Google "pre-filled link" typed with NAME / EMAIL / PHONE -> fills the three entry IDs
+  $('#prefillPaste').addEventListener('input', e=>{
+    const v = e.target.value.trim(); if(!v) return;
+    let found = {};
+    try{
+      new URL(v).searchParams.forEach((val,key)=>{
+        if(!/^entry\.\d+$/.test(key)) return;
+        const u = String(val).toUpperCase();
+        if(u.includes('EMAIL')) found.email = key; else if(u.includes('PHONE')) found.phone = key; else if(u.includes('NAME')) found.name = key;
+      });
+    }catch(err){ return; }
+    if(found.name && found.email && found.phone){
+      progFields.name.value = found.name; progFields.email.value = found.email; progFields.phone.value = found.phone;
+      Object.values(progFields).forEach(fire);
+      e.target.value = '';
+      showToast('Entry IDs filled for ' + PROGRAMS[progKey()].label);
+    }
+  });
+  applyProgram(progKey());
 
   // ---------- run ----------
   function finalize(records, meta, removed, scanned){
