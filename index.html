@@ -169,6 +169,19 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   .prog-note{display:none;width:100%;font-family:var(--mono);font-size:11.5px;line-height:1.5;color:var(--gold);background:var(--gold-soft);border:1px solid var(--gold-line);border-radius:10px;padding:9px 13px;margin-top:2px}
   .prog-note.show{display:block}
 
+  /* ---------- payment report box ---------- */
+  .pay{margin-top:16px;display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;justify-content:space-between}
+  .pay-main{flex:1;min-width:280px;display:flex;align-items:center;gap:14px;border:1.5px dashed var(--line-2);border-radius:14px;padding:14px 16px;cursor:pointer;transition:.25s;background:radial-gradient(120% 140% at 50% 0%,rgba(255,122,89,.05),transparent 65%)}
+  .pay-main:hover,.pay-main.over{border-color:var(--accent-line);background:radial-gradient(120% 140% at 50% 0%,rgba(255,122,89,.10),transparent 65%)}
+  .pay-main.has{border-style:solid;border-color:var(--accent-line)}
+  .pay-ic{font-size:24px;flex:none}
+  .pay-txt{flex:1;min-width:0}
+  .pay-t{font-family:var(--display);font-weight:700;font-size:15px}
+  .pay-t .tag{font-family:var(--mono);font-size:10.5px;color:var(--muted);font-weight:500;margin-left:6px;letter-spacing:.04em;text-transform:uppercase}
+  .pay-s{font-size:12.5px;color:var(--muted);line-height:1.45;margin-top:2px}
+  .pay-s b{color:var(--text)} .pay-s .ok{color:var(--accent)}
+  .pay-clear{padding:8px 13px;font-size:12px}
+
   /* ---------- tabs / input ---------- */
   .tabs{display:inline-flex;gap:4px;background:var(--surface-3);border:1px solid var(--line);border-radius:11px;padding:4px;margin-bottom:16px}
   .tab{font-family:var(--mono);font-size:12.5px;letter-spacing:.02em;color:var(--muted);background:transparent;border:none;padding:8px 16px;border-radius:8px;cursor:pointer;transition:.2s}
@@ -405,7 +418,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <div class="drop" id="drop">
         <input type="file" id="file" accept=".csv,text/csv" multiple hidden>
         <div class="ic">📄</div>
-        <div class="big">Drop your Zoom registration CSV(s) here</div>
+        <div class="big">Drop your Zoom registration / attendee CSV(s) here</div>
         <div class="small">or click to browse · multiple files allowed</div>
         <div class="file-types">registration_xxxxxxxxx.csv · exported from Zoom · select or drop several at once</div>
       </div>
@@ -420,6 +433,22 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
 
     <div class="err" id="err"></div>
+
+    <div class="pay">
+      <div class="pay-main" id="payDrop" tabindex="0" role="button" aria-label="Add payment report">
+        <input type="file" id="payFile" accept=".csv,text/csv" hidden>
+        <div class="pay-ic">💳</div>
+        <div class="pay-txt">
+          <div class="pay-t">Payment report <span class="tag">optional</span></div>
+          <div class="pay-s" id="payStatus">Drop or click to add it — anyone whose email <b>or</b> phone matches a payment is removed from the output.</div>
+        </div>
+        <button class="btn btn-ghost pay-clear" id="payClear" type="button" hidden>✕ Remove</button>
+      </div>
+      <div class="toggle-row">
+        <label class="switch"><input type="checkbox" id="onlyAttended"><span class="slider"></span></label>
+        <div><div class="t-txt">Only people who attended</div><div class="t-sub">skips registered-but-absent (Attended = No)</div></div>
+      </div>
+    </div>
 
     <div class="how">
       <div class="step"><div class="n">1</div><div class="st">Upload the report(s)</div><div class="sd">Use the file(s) Zoom gives you under Registration → Export. You can select or drop multiple CSVs at once — they're merged into one list. We auto-detect the attendee table in each.</div></div>
@@ -503,6 +532,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   let RECORDS = [];   // {name, email, phone, link}
   let META = null;
   let REMOVED = 0;
+  let PAID = null;                                   // { name, rows, emails:Set, phones:Set } from the payment report
+  let PAY_INFO = { paid:0, byEmail:0, byPhone:0, noshow:0 };
   let SCANNED = 0;
 
   // ---------- priority row (always row #1 in every output) ----------
@@ -532,13 +563,47 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   function relinked(){
     const c = cfg(), sig = [c.base, c.name, c.email, c.phone, c.enc].join('\u0001');
     if(_linkCache.recs === RECORDS && _linkCache.sig === sig) return _linkCache.out;
-    const out = RECORDS.map(r => ({ name:r.name, email:r.email, phone:r.phone, link: buildLink(c, r.name, r.email, r.phone) }));
+    const out = RECORDS.map(r => ({ name:r.name, email:r.email, phone:r.phone, att:r.att, alt:r.alt, link: buildLink(c, r.name, r.email, r.phone) }));
     _linkCache = { recs:RECORDS, sig, out };
     return out;
   }
 
+  // payment report: drop everyone whose email OR phone appears in it. A matched person's other
+  // identities (second email / phone from a duplicate row) are then used to catch their twin records too.
+  function applyFilters(list){
+    let paidSet = null, byE = 0, byP = 0;
+    if(PAID){
+      const emailsOf = r => { const a = []; if(r.email) a.push(r.email.toLowerCase()); if(r.alt) r.alt.forEach(e=>a.push(e)); return a; };
+      const validPh = r => r.phone && r.phone.length >= 10;
+      paidSet = new Set();
+      const kE = new Set(), kP = new Set();
+      list.forEach((r,i)=>{
+        const mE = emailsOf(r).some(e=>PAID.emails.has(e)), mP = validPh(r) && PAID.phones.has(r.phone);
+        if(mE || mP){ paidSet.add(i); if(mE) byE++; if(mP) byP++; emailsOf(r).forEach(e=>kE.add(e)); if(validPh(r)) kP.add(r.phone); }
+      });
+      for(let pass=0; pass<3; pass++){            // spread to twin records sharing an email/phone with a payer
+        let grew = false;
+        list.forEach((r,i)=>{
+          if(paidSet.has(i)) return;
+          if(emailsOf(r).some(e=>kE.has(e)) || (validPh(r) && kP.has(r.phone))){
+            paidSet.add(i); grew = true; emailsOf(r).forEach(e=>kE.add(e)); if(validPh(r)) kP.add(r.phone);
+          }
+        });
+        if(!grew) break;
+      }
+    }
+    const out = []; let noshow = 0;
+    list.forEach((r,i)=>{
+      if(paidSet && paidSet.has(i)) return;
+      if(onlyAtt.checked && r.att === false){ noshow++; return; }
+      out.push(r);
+    });
+    PAY_INFO = { paid: paidSet ? paidSet.size : 0, byEmail:byE, byPhone:byP, noshow };
+    return out;
+  }
+
   function allRecords(){
-    const base = relinked();
+    const base = applyFilters(relinked());
     const pr = priorityRecord();
     if(!pr) return base;
     const c = cfg();
@@ -636,13 +701,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     let meta = null;
     for(let i=0;i<rows.length-1;i++){
       const h = (rows[i]||[]).map(c=>String(c||'').trim().toLowerCase());
-      if(h.includes('topic') && h.includes('id')){
+      if(h.includes('topic') && h.some(x=>x==='id' || /\bid$/.test(x))){
         const hdr = rows[i].map(c=>String(c||'').trim().toLowerCase());
         const v = rows[i+1] || [];
         const get = (label)=>{ const idx=hdr.findIndex(x=>x.includes(label)); return idx>=0 ? String(v[idx]||'').trim() : ''; };
         meta = {
           topic: get('topic'),
-          scheduled: get('scheduled'),
+          scheduled: get('scheduled') || get('actual start'),
           registrants: get('# registrants') || get('registrants')
         };
         break;
@@ -680,6 +745,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const iName  = iFirst<0 ? findCol(/^name$/, /full name/, /attendee/) : -1;
     const iEmail = findCol(/^email$/, /e-?mail/);
     const iPhone = findCol(/^phone$/, /phone/, /mobile/, /contact/);
+    const iAtt   = findCol(/^attended$/);
 
     if(iEmail<0 && iPhone<0)
       throw new Error('No Email or Phone column found in the attendee table.');
@@ -687,8 +753,24 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const c = cfg();
     if(!c.base){ throw new Error('Form base URL is empty — open Form settings and paste your Google Form prefill link.'); }
 
+    // Zoom attendee reports repeat a person's row on every re-join WITHOUT phone/name,
+    // so borrow them (and the 'attended' flag) from the row of the same email that has them.
+    const idMap = new Map();
+    for(let r=headerIdx+1; r<rows.length; r++){
+      const row = rows[r] || [];
+      const em = iEmail>=0 ? String(row[iEmail]||'').trim().toLowerCase() : '';
+      if(!em) continue;
+      let m = idMap.get(em); if(!m){ m = { phone:'', first:'', last:'', att:false }; idMap.set(em, m); }
+      const ph = iPhone>=0 ? normPhone(row[iPhone]) : '';
+      if(!m.phone && ph) m.phone = ph;
+      const fn = iFirst>=0 ? String(row[iFirst]||'').trim() : (iName>=0 ? String(row[iName]||'').trim() : '');
+      if(!m.first && fn){ m.first = fn; m.last = iLast>=0 ? String(row[iLast]||'').trim() : ''; }
+      if(iAtt>=0 && /^yes$/i.test(String(row[iAtt]||'').trim())) m.att = true;
+    }
+
     const out = [];
     const seenKey = (shared && shared.seenKey) ? shared.seenKey : new Set();
+    const recByKey = (shared && shared.recByKey) ? shared.recByKey : new Map();
     let removed = 0;
     let scanned = 0;
     for(let r=headerIdx+1; r<rows.length; r++){
@@ -697,10 +779,16 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const firstCell = String(row[0]||'').trim().toLowerCase();
       if(firstCell==='attendee details' || firstCell==='registration report') continue;
 
-      const firstName = iFirst>=0 ? String(row[iFirst]||'').trim() : (iName>=0 ? String(row[iName]||'').trim() : '');
-      const lastName  = iLast>=0  ? String(row[iLast]||'').trim()  : '';
+      let firstName = iFirst>=0 ? String(row[iFirst]||'').trim() : (iName>=0 ? String(row[iName]||'').trim() : '');
+      let lastName  = iLast>=0  ? String(row[iLast]||'').trim()  : '';
       const email     = iEmail>=0 ? String(row[iEmail]||'').trim() : '';
-      const phoneRaw  = iPhone>=0 ? String(row[iPhone]||'').trim() : '';
+      let phoneRaw  = iPhone>=0 ? String(row[iPhone]||'').trim() : '';
+      const idm = email ? idMap.get(email.toLowerCase()) : null;
+      if(idm){
+        if(!phoneRaw && idm.phone) phoneRaw = idm.phone;
+        if(!firstName && idm.first){ firstName = idm.first; if(!lastName) lastName = idm.last; }
+      }
+      const att = iAtt>=0 ? (idm ? idm.att : /^yes$/i.test(String(row[iAtt]||'').trim())) : null;
 
       // skip empty / junk rows
       if(!email && !phoneRaw && !firstName) continue;
@@ -718,6 +806,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       scanned++;
 
       // ---- de-duplicate (keep first occurrence) ----
+      let pendingKey = '';
       if(c.dedupe){
         let key = '';
         if(c.dedupeKey==='email')      key = email.toLowerCase();
@@ -725,13 +814,20 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         else                           key = phone;            // default: WATI phone key
         key = key.trim();
         if(key && key !== '|'){        // only dedupe rows that actually have a key value
-          if(seenKey.has(key)){ removed++; continue; }
-          seenKey.add(key);
+          if(seenKey.has(key)){
+            removed++;
+            const kept = recByKey.get(key);          // remember the dropped duplicate's email so payment matching still sees it
+            if(kept && email) (kept.alt || (kept.alt = new Set())).add(email.toLowerCase());
+            continue;
+          }
+          seenKey.add(key); pendingKey = key;
         }
       }
 
       const link = buildLink(c, name, email, phone);
-      out.push({ name, email, phone, link });
+      const rec = { name, email, phone, link, att, alt:null };
+      out.push(rec);
+      if(pendingKey) recByKey.set(pendingKey, rec);
     }
 
     if(!out.length) throw new Error('Found the table but no registrant rows in it.');
@@ -769,9 +865,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     statsEl.innerHTML = `
       <div class="stat"><div class="v" data-c="${total}">0</div><div class="k">unique links</div></div>
       <div class="stat ${REMOVED>0?'':'dim'}"><div class="v" data-c="${REMOVED}">0</div><div class="k">duplicates removed</div></div>
+      ${PAID ? `<div class="stat"><div class="v" data-c="${PAY_INFO.paid}">0</div><div class="k">already paid · removed</div></div>` : ''}
+      ${(onlyAtt.checked && PAY_INFO.noshow) ? `<div class="stat dim"><div class="v" data-c="${PAY_INFO.noshow}">0</div><div class="k">did not attend · skipped</div></div>` : ''}
       <div class="stat teal"><div class="v" data-c="${withPhone}">0</div><div class="k">valid 10-digit phone</div></div>
       <div class="stat teal"><div class="v" data-c="${withEmail}">0</div><div class="k">with email</div></div>`;
     statsEl.querySelectorAll('.v').forEach(el=>animateCount(el, +el.dataset.c));
+    updatePayStatus();
   }
 
   function escapeHtml(s){
@@ -842,7 +941,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   function fileStub(){
     let s = (META && META.topic) ? META.topic : 'prefill_links';
     s = s.replace(/[^\w\s-]/g,'').trim().replace(/\s+/g,'_').slice(0,50);
-    return s || 'prefill_links';
+    return (s || 'prefill_links') + (PAID ? '_unpaid' : '');
   }
 
   function downloadCsv(text, filename, bom){
@@ -949,6 +1048,59 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     showToast('All '+allRecords().length.toLocaleString()+' links copied');
   });
 
+  // ---------- payment report: remove people who already paid ----------
+  const onlyAtt = $('#onlyAttended');
+  const payDrop = $('#payDrop'), payFile = $('#payFile'), payStatus = $('#payStatus'), payClear = $('#payClear');
+  const PAY_HINT = payStatus.innerHTML;
+
+  function parsePayments(text){
+    const rows = (Papa.parse(text, { skipEmptyLines:'greedy' }).data) || [];
+    let hi = -1, iE = -1, iP = -1;
+    for(let i=0; i<Math.min(rows.length, 30); i++){
+      const h = (rows[i]||[]).map(x=>String(x||'').trim().toLowerCase());
+      const e = h.findIndex(x=>/e-?mail/.test(x)), p = h.findIndex(x=>/phone|mobile|contact/.test(x));
+      if(e>=0 || p>=0){ hi = i; iE = e; iP = p; break; }
+    }
+    if(hi < 0) throw new Error('Could not find an Email or Phone column in the payment report.');
+    const emails = new Set(), phones = new Set(); let n = 0;
+    for(let r=hi+1; r<rows.length; r++){
+      const row = rows[r] || [];
+      const e = iE>=0 ? String(row[iE]||'').trim().toLowerCase() : '';
+      const p = iP>=0 ? normPhone(row[iP]) : '';          // handles '+91…' and the leading apostrophe
+      if(!e && !p) continue;
+      n++; if(e) emails.add(e); if(p.length >= 10) phones.add(p);
+    }
+    if(!n) throw new Error('No payment rows found in that file.');
+    return { rows:n, emails, phones };
+  }
+
+  function updatePayStatus(){
+    if(!PAID){ payStatus.innerHTML = PAY_HINT; payDrop.classList.remove('has'); payClear.hidden = true; return; }
+    payDrop.classList.add('has'); payClear.hidden = false;
+    const base = `<b>${escapeHtml(PAID.name)}</b> · ${PAID.rows.toLocaleString()} payments · ${PAID.emails.size.toLocaleString()} emails · ${PAID.phones.size.toLocaleString()} phones`;
+    payStatus.innerHTML = results.classList.contains('show')
+      ? `${base}<br><span class="ok">✓ ${PAY_INFO.paid.toLocaleString()} matched &amp; removed</span> (${PAY_INFO.byEmail.toLocaleString()} by email · ${PAY_INFO.byPhone.toLocaleString()} by phone)`
+      : `${base}<br>Loaded — it will be applied as soon as you add the attendee report.`;
+  }
+
+  function loadPayment(file){
+    readFileAsText(file).then(text=>{
+      try{
+        const p = parsePayments(text); p.name = file.name; PAID = p; clearError();
+        refreshIfShown(); updatePayStatus();
+        showToast('Payment report loaded');
+      }catch(e){ showError(e.message || 'Could not read the payment report.'); }
+    }).catch(e=>showError(e.message || 'Could not read the payment report.'));
+  }
+  payDrop.addEventListener('click', e=>{ if(e.target===payClear) return; payFile.click(); });
+  payDrop.addEventListener('keydown', e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); payFile.click(); } });
+  payFile.addEventListener('change', e=>{ if(e.target.files[0]) loadPayment(e.target.files[0]); payFile.value=''; });
+  ['dragenter','dragover'].forEach(ev=>payDrop.addEventListener(ev,e=>{e.preventDefault();payDrop.classList.add('over');}));
+  ['dragleave','drop'].forEach(ev=>payDrop.addEventListener(ev,e=>{e.preventDefault();payDrop.classList.remove('over');}));
+  payDrop.addEventListener('drop', e=>{ if(e.dataTransfer.files.length) loadPayment(e.dataTransfer.files[0]); });
+  payClear.addEventListener('click', e=>{ e.stopPropagation(); PAID = null; refreshIfShown(); updatePayStatus(); showToast('Payment report removed'); });
+  onlyAtt.addEventListener('change', refreshIfShown);
+
   // ---------- program presets (BSAI / AIIA) ----------
   const PROGRAMS = {
     bsai: {
@@ -1040,7 +1192,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   // de-duping across the combined set (not just within each individual file)
   function runFiles(fileTexts){
     clearError();
-    const seenKey = new Set();
+    const seenKey = new Set(), recByKey = new Map();
     let allRecords = [];
     let totalRemoved = 0, totalScanned = 0;
     let combinedMeta = null;
@@ -1048,7 +1200,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
     fileTexts.forEach(({name, text})=>{
       try{
-        const { records, meta, removed, scanned } = parseReport(text, { seenKey });
+        const { records, meta, removed, scanned } = parseReport(text, { seenKey, recByKey });
         allRecords = allRecords.concat(records);
         totalRemoved += (removed||0);
         totalScanned += (scanned||0);
